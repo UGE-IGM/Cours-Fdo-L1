@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Roue du complément à deux — 4 bits</title>
+<style>
+  :root { font-family: system-ui, "Segoe UI", Roboto, sans-serif; background:#f4f6fa; color:#1f2937; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; }
+  .wrap { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; justify-content:center; }
+  .panel { background:#fff; border:1px solid #e3e7ef; border-radius:14px; padding:18px 20px; box-shadow:0 2px 8px rgba(20,30,60,.06); }
+  h1 { font-size:1.25rem; margin:.2em 0 .1em; text-align:center; }
+  .sub { text-align:center; color:#6b7280; font-size:.85rem; margin:0 0 14px; }
+  .display { display:flex; gap:14px; justify-content:center; align-items:center; margin-bottom:12px; }
+  .bits { font-family: ui-monospace, Consolas, monospace; font-size:2rem; font-weight:700; letter-spacing:4px; }
+  .bits .b3 { color:#b45309; } .bits .other { color:#1f2937; }
+  .val { text-align:center; }
+  .val .signed { font-size:1.5rem; font-weight:700; }
+  .val .unsigned { color:#6b7280; font-size:.85rem; }
+  .pos { color:#1a7f37; } .neg { color:#c0392b; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin:10px 0; }
+  button { font-size:1rem; padding:8px 14px; border-radius:9px; border:1px solid #c8d0dd; background:#fff; cursor:pointer; transition:background .15s; }
+  button:hover { background:#eef2f9; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:#2563eb; color:#fff; border-color:#2563eb; }
+  button.primary:hover { background:#1d4ed8; }
+  select { font-size:1rem; padding:8px; border-radius:9px; border:1px solid #c8d0dd; }
+  label.small { font-size:.8rem; color:#6b7280; display:block; text-align:center; margin-bottom:4px; }
+  .msg { min-height:26px; text-align:center; font-size:.92rem; margin-top:10px; padding:8px 10px; border-radius:9px; }
+  .msg.ok { background:#e7f6ec; color:#166534; }
+  .msg.ovf { background:#fdeaea; color:#b91c1c; }
+  table { border-collapse:collapse; font-family:ui-monospace, Consolas, monospace; font-size:.95rem; margin:10px auto; }
+  td { padding:3px 10px; text-align:center; }
+  .carry { color:#d97706; font-weight:700; }
+  .note { font-size:.8rem; color:#6b7280; text-align:center; max-width:420px; margin:10px auto 0; line-height:1.45; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Roue du complément à deux</h1>
+    <p class="sub">4 bits · 16 positions · +1 = un cran horaire · arithmétique mod 16</p>
+    <svg id="wheel" viewBox="0 0 520 560" width="520" height="560" style="max-width:100%;height:auto"></svg>
+  </div>
+  <div class="panel" style="max-width:440px">
+    <label class="small">Position courante</label>
+    <div class="display">
+      <div class="bits" id="bits"></div>
+      <div class="val">
+        <div class="signed" id="signed">0</div>
+        <div class="unsigned" id="unsigned">non signé : 0</div>
+      </div>
+    </div>
+    <div class="row">
+      <button id="minus">− 1</button>
+      <button id="plus">+ 1</button>
+      <button id="zero">Retour à 0000</button>
+    </div>
+    <hr style="border:none;border-top:1px solid #e3e7ef;margin:14px 0" />
+    <label class="small">Addition : avancer de N crans (N signé, de −8 à +7)</label>
+    <div class="row">
+      <select id="opA"></select>
+      <span style="align-self:center;font-weight:700">+</span>
+      <select id="opB"></select>
+      <button class="primary" id="run">Calculer</button>
+    </div>
+    <div class="row">
+      <button id="demo">Charger l'exemple : 0111 + 1010</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div id="detail"></div>
+    <p class="note">Frontière d'overflow : franchir <b>0111 (+7) → 1000 (−8)</b> ou <b>1111 (−1) → 0000</b> dans un sens incompatible avec les signes. L'additionneur détecte l'overflow quand la retenue entrant dans le bit de signe diffère de la retenue sortante.</p>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var CX=260, CY=290, R=150, RL=210, RV=118;
+  var toSigned=function(u){ return u<8 ? u : u-16; };
+  var bin=function(u){ var s=""; for(var b=3;b>=0;b--){ s+=(u>>b)&1 ? "1":"0"; } return s; };
+
+  // ---- build wheel ----
+  var svg=document.getElementById("wheel");
+  var NS="http://www.w3.org/2000/svg";
+  function el(name, attrs, parent){
+    var e=document.createElementNS(NS,name);
+    for(var k in attrs){ e.setAttribute(k, attrs[k]); }
+    (parent||svg).appendChild(e); return e;
+  }
+  var pt=function(deg,r){ var rad=deg*Math.PI/180; return [CX+r*Math.sin(rad), CY-r*Math.cos(rad)]; };
+  var halfArc=function(from,to,color){
+    var a1=pt(from,R), a2=pt(to,R), large=(to-from)>180?1:0;
+    return "M "+a1[0]+" "+a1[1]+" A "+R+" "+R+" 0 "+large+" 1 "+a2[0]+" "+a2[1];
+  };
+  el("path",{d:halfArc(0,180),stroke:"#1a7f37","stroke-width":5,fill:"none","stroke-linecap":"round"});
+  el("path",{d:halfArc(180,360),stroke:"#c0392b","stroke-width":5,fill:"none","stroke-linecap":"round"});
+  el("circle",{cx:CX,cy:CY,r:R-10,fill:"#ffffff",stroke:"#8b95a5","stroke-width":1.5});
+  var posEl=[];
+  for(var i=0;i<16;i++){
+    var deg=i*22.5, p=pt(deg,RL), u=pt(deg,163), v=pt(deg,RV);
+    var color = i<8 ? "#1a7f37" : "#c0392b";
+    // motif binaire (extérieur)
+    var t1=el("text",{x:p[0].toFixed(1),y:(p[1]+4).toFixed(1),fill:color,"font-size":"15","font-weight":"700","text-anchor":"middle"});
+    t1.textContent=bin(i);
+    // valeur non signée (anneau intermédiaire, gris)
+    var t3=el("text",{x:u[0].toFixed(1),y:(u[1]+4).toFixed(1),fill:"#6b7280","font-size":"13","font-weight":"600","text-anchor":"middle"});
+    t3.textContent=""+i;
+    // valeur signée (intérieur, colorée)
+    var val = i===0 ? "0" : (i<8 ? "+"+i : ""+toSigned(i));
+    var t2=el("text",{x:v[0].toFixed(1),y:(v[1]+5).toFixed(1),fill:color,"font-size":"16","font-weight":"700","text-anchor":"middle"});
+    t2.textContent=val;
+    posEl.push({tick:null, outer:t1, inner:t2});
+  }
+  // légende des trois anneaux
+  el("text",{x:CX,y:CY-52,"text-anchor":"middle","font-size":"12",fill:"#6b7280"}).textContent="intérieur : signé (compl. à 2)";
+  el("text",{x:CX,y:CY-36,"text-anchor":"middle","font-size":"12",fill:"#6b7280"}).textContent="gris : non signé";
+  el("text",{x:CX,y:CY+24,"text-anchor":"middle","font-size":"12",fill:"#6b7280"}).textContent="extérieur : motif binaire";
+  el("text",{x:CX,y:CY+42,"text-anchor":"middle","font-size":"13",fill:"#666"}).textContent="mod 16 · +1 = sens horaire";
+  // arrow at overflow boundary 0111 -> 1000 (right side, 90deg)
+  var ad=90*Math.PI/180, ax=CX+R*Math.sin(ad), ay=CY-R*Math.cos(ad);
+  var tx=Math.cos(ad), ty=Math.sin(ad), dx=Math.sin(ad), dy=-Math.cos(ad);
+  el("polygon",{points:[(ax+9*tx)+","+(ay+9*ty),(ax-7*tx+5*dx)+","+(ay-7*ty+5*dy),(ax-7*tx-5*dx)+","+(ay-7*ty-5*dy)].join(" "),fill:"#e67e22"});
+  el("text",{x:ax+26,y:ay-14,"font-size":"13",fill:"#b45309","font-weight":"700"}).textContent="overflow !";
+  // pointer (needle)
+  var needle=el("g",{});
+  el("line",{x1:CX,y1:CY,x2:CX,y2:CY-R+18,stroke:"#2563eb","stroke-width":4,"stroke-linecap":"round"},needle);
+  // pointe dessinée "vers le haut" dans le repère du groupe ; c'est la rotation
+  // du groupe (transform rotate) qui l'oriente, aucune coordonnée absolue ici
+  var tipY=CY-(R-18);
+  el("polygon",{points:[(CX)+","+(tipY-9),(CX+6)+","+(tipY+7),(CX-6)+","+(tipY+7)].join(" "),fill:"#2563eb"},needle);
+  var marker=el("circle",{cx:CX,cy:CY-R,r:0,fill:"none",stroke:"#2563eb","stroke-width":3});
+
+  // ---- state ----
+  var cur=0, busy=false;
+  var bitsEl=document.getElementById("bits"), signedEl=document.getElementById("signed"),
+      unsignedEl=document.getElementById("unsigned"), msgEl=document.getElementById("msg"),
+      detailEl=document.getElementById("detail");
+  function classOf(v){ return v<0?"neg":"pos"; }
+  function render(){
+    var b=bin(cur), html='<span class="b3">'+b[0]+'</span><span class="other">'+b.slice(1)+'</span>';
+    bitsEl.innerHTML=html;
+    var s=toSigned(cur);
+    signedEl.textContent=(s>0?"+":"")+s;
+    signedEl.className="signed "+classOf(s);
+    unsignedEl.textContent="non signé : "+cur;
+    var deg=cur*22.5;
+    needle.setAttribute("transform","rotate("+deg+" "+CX+" "+CY+")");
+    var p=pt(deg,R);
+    marker.setAttribute("cx",p[0]); marker.setAttribute("cy",p[1]); marker.setAttribute("r",7);
+  }
+  function step(n,done){ // animate n crans (n can be negative)
+    if(n===0){ done(); return; }
+    busy=true;
+    var t=setInterval(function(){
+      cur=(cur+(n>0?1:15))&15;
+      n+=(n>0?-1:1);
+      render();
+      if(n===0){ clearInterval(t); busy=false; done(); }
+    },170);
+  }
+  function flash(cls,text){ msgEl.className="msg "+cls; msgEl.innerHTML=text; }
+
+  // selects
+  var selA=document.getElementById("opA"), selB=document.getElementById("opB");
+  for(var v=-8; v<=7; v++){
+    var o1=new Option((v>0?"+":"")+v, v); selA.add(o1);
+    selB.add(new Option((v>0?"+":"")+v, v));
+  }
+  selA.value=7; selB.value=-6;
+
+  // ---- addition with full detail ----
+  function add(a,b){
+    var ua=(a&15), ub=(b&15);
+    var c=0, bitsA=[], sum=[], carries=[0,0,0,0,0]; // carries[i] = retenue entrant dans bit i
+    var res=0;
+    for(var i=0;i<4;i++){
+      var x=(ua>>i)&1, y=(ub>>i)&1, t=x+y+c;
+      res|=(t&1)<<i;
+      carries[i]=c;
+      c=t>>1;
+    }
+    carries[4]=c; // retenue sortante
+    var cinSign=carries[3], cout=carries[4];
+    var overflow=(cinSign!==cout);
+    var expected=a+b, s=toSigned(res);
+    return {res:res, s:s, expected:expected, overflow:overflow, cout:cout, carries:carries};
+  }
+  function renderDetail(a,b,r){
+    var carryRow="", aRow="", bRow="", sRow="";
+    for(var i2=3;i2>=0;i2--){
+      var ci=(i2===0)?"":r.carries[i2];
+      carryRow+="<td>"+ci+"</td>";
+      aRow+="<td>"+(((a>>i2)&1)&15)+"</td>";
+      bRow+="<td>"+((b>>i2)&1)+"</td>";
+      sRow+="<td>"+((r.res>>i2)&1)+"</td>";
+    }
+    carryRow+="<td>"+r.cout+"</td>";
+    aRow+="<td></td>"; bRow+="<td></td>"; sRow+="<td></td>";
+    detailEl.innerHTML =
+      '<table><tr><td class="carry">r</td>'+carryRow+'</tr>'+
+      '<tr><td></td>'+aRow+'</tr><tr><td>+</td>'+bRow+'</tr>'+
+      '<tr><td>=</td>'+sRow+'</tr></table>'+
+      '<p class="note" style="max-width:340px">Retenue entrant dans le bit de signe : <b>'+r.carries[3]+'</b> · retenue sortante : <b>'+r.cout+'</b> '+(r.overflow?'→ <b style="color:#b91c1c">différentes : overflow détecté</b>':'→ <b style="color:#166534">égales : pas d\'overflow</b>')+'</p>';
+  }
+  document.getElementById("plus").onclick=function(){ if(!busy){ cur=(cur+1)&15; render(); flash("", (cur===8)?"Franchissement 0111 → 1000 : si vous additionniez des positifs, ce serait un overflow.":""); } };
+  document.getElementById("minus").onclick=function(){ if(!busy){ cur=(cur+15)&15; render(); flash("",""); } };
+  document.getElementById("zero").onclick=function(){ if(!busy){ cur=0; render(); flash("",""); } };
+  document.getElementById("run").onclick=function(){    if(busy) return;
+    var a=parseInt(selA.value,10), b=parseInt(selB.value,10);
+    var r=add(a,b);
+    var msg;
+    var ua=a&15, ub=b&15, uu=ua+ub, uOvf=uu>15;
+    var binRes=bin(r.res);
+    var sLine, uLine;
+    if(r.overflow){
+      sLine="<b>Signé :</b> "+(a>0?"+":"")+a+" + "+(b>0?"+":"")+b+" = "+r.expected+" → hors [−8, +7], <b style=\"color:#b91c1c\">overflow signé</b> : le motif "+binRes+" se lit "+r.s+" (vrai résultat "+r.expected+" mod 16).";
+    } else {
+      sLine="<b>Signé :</b> "+(a>0?"+":"")+a+" + "+(b>0?"+":"")+b+" = "+r.s+" → correct, pas d'overflow. Le motif "+binRes+" est l'arrivée exacte sur la roue.";
+    }
+    if(uOvf){
+      uLine="<b>Non signé :</b> "+ua+" + "+ub+" = "+uu+" → hors [0, 15], <b style=\"color:#b91c1c\">overflow non signé</b> : la roue enroule et le motif "+binRes+" vaut "+(uu-16)+" (vrai résultat "+uu+" mod 16).";
+    } else {
+      uLine="<b>Non signé :</b> "+ua+" + "+ub+" = "+uu+" → correct, pas d'overflow.";
+    }
+    msg="<b>Même motif "+binRes+", deux lectures :</b><br>"+sLine+"<br>"+uLine;
+    // move needle to a, then step b crans
+    busy=true; cur=a&15; render(); flash("","");
+    setTimeout(function(){
+      step(b<0?b:(b&15), function(){
+        flash(r.overflow?"ovf":"ok", msg);
+        renderDetail(a,b,r);
+      });
+    },350);
+  };
+  document.getElementById("demo").onclick=function(){
+    if(busy) return;
+    selA.value=7; selB.value=-6;
+    document.getElementById("run").click();
+  };
+  render();
+})();
+</script>
+</body>
+</html>

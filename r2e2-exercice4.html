@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R2E2 – Exercice 4</title>
+<style>
+:root{
+  --bg:#f5f3ed; --panel:#ffffff; --ink:#15171c; --muted:#7d808a; --line:#dcd8cd;
+  --op:#ffd23f; --addr:#90cdff; --active:#e6ecfb; --accent:#2348c0;
+  --upd:#c9f2d3; --upd-strong:#34c463;
+  --ovf:#d9124f; --ovf-bg:#ffdbe6;
+  --jump:#7a3de0;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --u:min(1vh,0.6vw);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);display:flex;flex-direction:column;overflow:hidden}
+
+header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:calc(3*var(--u));padding:calc(2*var(--u)) calc(4*var(--u))}
+h1{margin:0;font-size:calc(3.4*var(--u));font-weight:750}
+.counter{font-size:calc(3.4*var(--u));font-variant-numeric:tabular-nums}
+.counter b{display:inline-block;min-width:2ch;text-align:right}
+.controls{display:flex;gap:calc(1.5*var(--u))}
+button{font:600 calc(2.8*var(--u)) var(--sans);padding:calc(1.1*var(--u)) calc(2.6*var(--u));border:calc(.3*var(--u)) solid var(--ink);border-radius:calc(1*var(--u));background:#fff;color:var(--ink);cursor:pointer}
+button.primary{background:var(--ink);color:#fff}
+button:disabled{opacity:.35;cursor:default}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:calc(3*var(--u));padding:0 calc(4*var(--u)) calc(3*var(--u))}
+.panel{background:var(--panel);border:calc(.3*var(--u)) solid var(--line);border-radius:calc(1.6*var(--u));padding:calc(2*var(--u)) calc(2.5*var(--u));display:flex;flex-direction:column;min-height:0;transition:border-color .3s}
+.panel h2{margin:0 0 calc(1.2*var(--u));font-size:calc(2.2*var(--u));text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+
+#mem{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;padding-left:calc(8*var(--u))}
+.row{flex:1;display:flex;align-items:center;gap:calc(2.5*var(--u));padding:0 calc(1.5*var(--u));border-radius:calc(.8*var(--u));border-bottom:1px solid #eeebe3;transition:background-color .3s}
+.row:last-child{border-bottom:none}
+.row.active{background:var(--active)}
+.row.read{outline:calc(.45*var(--u)) dashed var(--accent);outline-offset:calc(-.45*var(--u))}
+.row.written{background:var(--upd);animation:flashRow 1.3s ease-out}
+@keyframes flashRow{0%{background:var(--upd-strong)}100%{background:var(--upd)}}
+.adr{width:3ch;text-align:right;color:var(--muted);font-family:var(--mono);font-size:calc(2.6*var(--u))}
+.cell{font-family:var(--mono);font-size:calc(3.5*var(--u));font-weight:650;line-height:1.15;white-space:nowrap}
+.op,.ad{display:inline-block;text-align:center;border-radius:calc(.6*var(--u));transition:background-color .35s}
+.op{min-width:4.6ch}
+.ad{min-width:5.4ch}
+.op.hl{background:var(--op)}
+.ad.hl{background:var(--addr)}
+.dec{animation:pop .45s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes pop{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
+.ad.none{color:var(--muted)}
+#arrow{position:absolute;left:0;top:0;width:calc(6.5*var(--u));height:calc(4.6*var(--u));transform:translateY(-50%);transition:top .55s cubic-bezier(.4,0,.2,1);color:var(--accent)}
+#arrow.nt{transition:none}
+#arrow svg{width:100%;height:100%;display:block;fill:currentColor}
+
+.right{display:flex;flex-direction:column;gap:calc(3*var(--u));min-height:0}
+#ctrl{flex:0 0 auto}
+.co{display:flex;align-items:center;gap:calc(3*var(--u))}
+.label{font-weight:800;font-size:calc(4.6*var(--u));min-width:2.2ch}
+.co-box{font-family:var(--mono);font-weight:700;font-size:calc(8*var(--u));min-width:2.6ch;text-align:center;border:calc(.35*var(--u)) solid var(--line);border-radius:calc(1.2*var(--u));padding:0 calc(2.5*var(--u));color:var(--accent);line-height:1.25}
+.co.upd .co-box{background:#e3e9fb;border-color:var(--accent);animation:flashCo 1.2s ease-out}
+.co.jump .co-box{color:var(--jump);border-color:var(--jump);background:#efe6fd;animation:flashJump 1.2s ease-out}
+@keyframes flashCo{0%{background:#b4c4f6}100%{background:#e3e9fb}}
+@keyframes flashJump{0%{background:#d3bdfb}100%{background:#efe6fd}}
+.halt{font-size:calc(3*var(--u));font-weight:700;background:var(--ink);color:#fff;padding:calc(.8*var(--u)) calc(2.2*var(--u));border-radius:999px;display:none}
+.halt.on{display:inline-block}
+
+#oper{flex:1;justify-content:space-around}
+#oper.ovf{border-color:var(--ovf)}
+.reg{display:flex;align-items:center;gap:calc(3*var(--u))}
+.reg-box{display:flex;align-items:baseline;gap:calc(2*var(--u));border:calc(.35*var(--u)) solid var(--line);border-radius:calc(1.2*var(--u));padding:calc(.6*var(--u)) calc(2.5*var(--u));font-family:var(--mono);transition:background-color .3s,border-color .3s}
+.bits{font-size:calc(7*var(--u));font-weight:700;letter-spacing:.06em}
+.carry{font-size:calc(7*var(--u));font-weight:700;color:var(--ovf);text-decoration:line-through;text-decoration-thickness:calc(.5*var(--u));display:none}
+.decv{font-size:calc(3*var(--u));color:var(--muted);min-width:5ch}
+.reg.upd .reg-box{background:var(--upd);border-color:var(--upd-strong);animation:flashReg 1.2s ease-out}
+@keyframes flashReg{0%{background:var(--upd-strong)}100%{background:var(--upd)}}
+.reg.src .reg-box{outline:calc(.45*var(--u)) dashed var(--accent);outline-offset:calc(.4*var(--u))}
+.reg.ovf .reg-box{background:var(--ovf-bg);border-color:var(--ovf);animation:flashOvf 1.4s ease-out}
+.reg.ovf .bits,.reg.ovf .decv{color:var(--ovf)}
+.reg.ovf .carry{display:inline}
+@keyframes flashOvf{0%,40%{background:#ff9cba}100%{background:var(--ovf-bg)}}
+
+.ual{display:flex;align-items:center;gap:calc(3*var(--u));min-height:calc(9*var(--u))}
+.ual-shape{flex:0 0 auto;width:calc(14*var(--u));height:calc(7*var(--u));background:#ebe8df;clip-path:polygon(0 0,100% 0,78% 100%,22% 100%);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(2.6*var(--u));color:var(--muted)}
+.ual-txt{font-family:var(--mono);font-size:calc(3.6*var(--u));font-weight:650}
+.ual-txt .bad{color:var(--ovf)}
+.badge{display:inline-block;margin-left:calc(2*var(--u));background:var(--ovf);color:#fff;font-family:var(--sans);font-size:calc(2.6*var(--u));font-weight:700;padding:calc(.5*var(--u)) calc(1.6*var(--u));border-radius:999px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header>
+  <h1>Machine R2E2 — Exercice 4</h1>
+  <div class="counter">Étape <b id="k">0</b> / <span id="n"></span></div>
+  <div class="controls">
+    <button id="reset" title="Recommencer (R)">↺</button>
+    <button id="prev" title="Étape précédente (←)">◀</button>
+    <button id="next" class="primary" title="Étape suivante (→, espace)">Suivant ▶</button>
+  </div>
+</header>
+<main>
+  <section class="panel">
+    <h2>Mémoire</h2>
+    <div id="mem">
+      <div id="arrow"><svg viewBox="0 0 40 30"><path d="M0 10h22V0l18 15-18 15V20H0z"/></svg></div>
+    </div>
+  </section>
+  <div class="right">
+    <section class="panel" id="ctrl">
+      <h2>Partie contrôle</h2>
+      <div class="co" id="co"><span class="label">CO</span><span class="co-box" id="coVal">0</span><span class="halt" id="halt">HALT</span></div>
+    </section>
+    <section class="panel" id="oper">
+      <h2>Partie opérative</h2>
+      <div class="reg" id="regA"><span class="label">A</span><div class="reg-box"><span class="carry">1</span><span class="bits"></span><span class="decv"></span></div></div>
+      <div class="reg" id="regB"><span class="label">B</span><div class="reg-box"><span class="carry">1</span><span class="bits"></span><span class="decv"></span></div></div>
+      <div class="ual"><div class="ual-shape">UAL</div><div class="ual-txt" id="ual"></div></div>
+    </section>
+  </div>
+</main>
+<script>
+const INIT=[0b00101111,0b01001101,0b10000000,0b01101111,0b00101110,0b01001100,0b10000000,0b01101110,
+            0b01001110,0b11101011,0b11000000,0b00000000,0b11111111,0b00000111,0b00000100,0b00000000];
+const NAMES=['HALT','LDA','LDB','STA','ADD','SUB','JMP','JZ0'];
+const HAS_X=[false,true,true,true,false,false,true,true];
+const bin=v=>v.toString(2).padStart(8,'0');
+
+const states=[{co:0,A:null,B:null,mem:INIT.slice(),halted:false}];
+const steps=[];
+(function simulate(){
+  let s=states[0];
+  while(!s.halted&&steps.length<500){
+    const n={co:s.co+1,A:s.A,B:s.B,mem:s.mem.slice(),halted:false};
+    const w=s.mem[s.co],op=w>>5,x=w&31;
+    const e={addr:s.co,op,x,read:null,write:null,reg:null,ovf:false,alu:null,jump:false};
+    switch(op){
+      case 0:n.co=s.co;n.halted=true;break;
+      case 1:n.A=s.mem[x];e.read=x;e.reg='A';break;
+      case 2:n.B=s.mem[x];e.read=x;e.reg='B';break;
+      case 3:n.mem[x]=s.A;e.write=x;break;
+      case 4:{const r=s.A+s.B;e.alu={a:s.A,b:s.B,r};e.ovf=r>255;n.A=r&255;e.reg='A';break;}
+      case 5:{const r=s.A-s.B;e.alu={a:s.A,b:s.B,r};e.ovf=r<0;n.A=r&255;e.reg='A';break;}
+      case 6:n.co=x;e.jump=true;break;
+      case 7:{const r=s.A+s.B;e.alu={a:s.A,b:s.B,r};e.ovf=r>255;
+              if((r&255)===0){n.co=x;e.jump=true;}break;}
+    }
+    steps.push(e);states.push(n);s=n;
+  }
+})();
+const N=steps.length;
+
+const $=id=>document.getElementById(id);
+const memEl=$('mem'),arrow=$('arrow'),regA=$('regA'),regB=$('regB'),coEl=$('co'),coVal=$('coVal'),
+      haltEl=$('halt'),ualEl=$('ual'),operEl=$('oper'),kEl=$('k'),nextBtn=$('next'),prevBtn=$('prev');
+$('n').textContent=N;
+
+const rows=INIT.map((v,i)=>{
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<span class="adr">${i}</span><span class="cell"><span class="op"></span><span class="ad"></span></span>`;
+  memEl.appendChild(r);
+  return{r,op:r.querySelector('.op'),ad:r.querySelector('.ad')};
+});
+
+let shownCo=0;
+function placeArrow(i){const R=rows[i].r;arrow.style.top=(R.offsetTop+R.offsetHeight/2)+'px';shownCo=i;}
+
+function setReg(el,v,c){
+  el.querySelector('.bits').textContent=v==null?'????????':bin(v);
+  el.querySelector('.decv').textContent='= '+(v==null?'?':v);
+  for(const k of['upd','src','ovf'])el.classList.toggle(k,!!c[k]);
+}
+
+function render(k,p){
+  const e=k>0?steps[k-1]:null;
+  const before=k>0?states[k-1]:states[0],after=states[k];
+  const vals=(e&&p<3)?before:after;
+  const co=(e&&p<4)?before.co:after.co;
+  const ex=!!e&&p>=3;
+
+  rows.forEach((R,i)=>{
+    const w=vals.mem[i],here=!!e&&e.addr===i,dec=here&&p>=2,op=w>>5;
+    R.r.classList.toggle('active',here&&p>=1);
+    R.op.classList.toggle('hl',here&&p>=1);
+    R.ad.classList.toggle('hl',here&&p>=1);
+    R.op.classList.toggle('dec',dec);
+    R.ad.classList.toggle('dec',dec);
+    R.ad.classList.toggle('none',dec&&!HAS_X[op]);
+    R.op.textContent=dec?NAMES[op]:bin(w).slice(0,3);
+    R.ad.textContent=dec?(HAS_X[op]?String(w&31):'—'):bin(w).slice(3);
+    R.r.classList.toggle('read',ex&&e.read===i);
+    R.r.classList.toggle('written',ex&&e.write===i);
+  });
+
+  setReg(regA,vals.A,{upd:ex&&e.reg==='A'&&!e.ovf,src:ex&&e.op===3,ovf:ex&&e.ovf&&e.reg==='A'});
+  setReg(regB,vals.B,{upd:ex&&e.reg==='B'});
+
+  coVal.textContent=co;
+  const coCh=!!e&&p>=4&&e.op!==0;
+  coEl.classList.toggle('upd',coCh&&!e.jump);
+  coEl.classList.toggle('jump',coCh&&e.jump);
+  haltEl.classList.toggle('on',ex&&e.op===0);
+  placeArrow(co);
+
+  let h='';
+  if(ex&&e.alu){
+    const{a,b,r}=e.alu;
+    if(e.op===7)h=`A + B = ${a} + ${b} = ${r}${(r&255)===0?'':' ≠ 0'}`;
+    else{
+      const s=e.op===5?'−':'+';
+      h=`A ${s} B = ${a} ${s} ${b} = <span class="${e.ovf?'bad':''}">${r}</span>`+(e.ovf?'<span class="badge">Débordement</span>':'');
+    }
+  }
+  ualEl.innerHTML=h;
+  operEl.classList.toggle('ovf',ex&&e.ovf);
+
+  kEl.textContent=k;
+  nextBtn.disabled=k>=N&&!timers.length;
+  prevBtn.disabled=k===0;
+}
+
+let k=0,timers=[];
+function stop(){timers.forEach(clearTimeout);timers=[];}
+function next(){
+  if(timers.length){stop();render(k,4);return;}
+  if(k>=N)return;
+  k++;
+  render(k,0);
+  const seq=[[60,1],[800,2],[1600,3],[2500,4]];
+  seq.forEach(([t,p],j)=>timers.push(setTimeout(()=>{if(j===seq.length-1)timers=[];render(k,p);},t)));
+}
+function prev(){stop();if(k>0)k--;render(k,4);}
+function reset(){stop();k=0;render(0,4);}
+
+[['next',next],['prev',prev],['reset',reset]].forEach(([id,f])=>{
+  const b=$(id);b.addEventListener('click',()=>{f();b.blur();});
+});
+document.addEventListener('keydown',ev=>{
+  const key=ev.key;
+  if(['ArrowRight',' ','Enter','PageDown'].includes(key)){ev.preventDefault();next();}
+  else if(['ArrowLeft','PageUp','Backspace'].includes(key)){ev.preventDefault();prev();}
+  else if(key==='r'||key==='R'||key==='Home'){ev.preventDefault();reset();}
+});
+window.addEventListener('resize',()=>{
+  arrow.classList.add('nt');placeArrow(shownCo);void arrow.offsetHeight;arrow.classList.remove('nt');
+});
+
+arrow.classList.add('nt');
+render(0,4);
+requestAnimationFrame(()=>{placeArrow(0);void arrow.offsetHeight;arrow.classList.remove('nt');});
+</script>
+</body>
+</html>
